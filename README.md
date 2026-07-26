@@ -42,11 +42,27 @@ flutter pub get
 flutter run -d linux
 ```
 
-#### Running on Android
+#### Running on Android (Emulator)
+Ensure you have an Android Virtual Device (AVD) running.
+
 ```bash
 flutter run -d android
 ```
-*(Note: If you run on an Android emulator, the app automatically maps `http://10.0.2.2:8000` to the host backend).*
+*(Note: The app automatically detects it is on Android and routes requests to `http://10.0.2.2:8000` to reach your host computer's backend.)*
+
+#### Running on Android (Physical Device)
+If you are running the app on a physical Android device connected via USB over Wi-Fi, it cannot use `localhost` or `10.0.2.2`. 
+
+1. Start the Python backend, binding it to your local network IP (e.g. `0.0.0.0`):
+   ```bash
+   uvicorn main:app --reload --host 0.0.0.0 --port 8000
+   ```
+2. Open `lib/core/providers.dart` in the Flutter code.
+3. Change the Android fallback URL to your computer's LAN IP address (e.g. `http://192.168.1.5:8000`).
+4. Run the app:
+   ```bash
+   flutter run -d <device_id>
+   ```
 
 #### Running on macOS
 ```bash

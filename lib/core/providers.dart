@@ -11,6 +11,8 @@ library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'dart:io' show Platform;
+
 import '../ai/models/memory.dart';
 import '../data/repositories/http_memory_repository.dart';
 import '../data/repositories/memory_repository.dart';
@@ -26,7 +28,10 @@ final keyVaultProvider = Provider<KeyVault>((ref) => KeyVault());
 /// Defaults to localhost. Override for Android emulators (10.0.2.2)
 /// or remote hosts via KeyVault settings.
 final backendUrlProvider = Provider<String>((ref) {
-  // Future: read this from KeyVault so users can configure the backend URL.
+  // Use the special 10.0.2.2 alias for Android emulators to reach the host.
+  if (Platform.isAndroid) {
+    return 'http://10.0.2.2:8000';
+  }
   return 'http://127.0.0.1:8000';
 });
 
