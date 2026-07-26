@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 
 import 'home/home_screen.dart';
 import 'memory_detail/memory_detail_page.dart';
+import 'memory_detail/memory_debug_page.dart';
 import 'library/library_screen.dart';
 import 'account/account_screen.dart';
 import 'settings/provider_settings_page.dart';
@@ -20,11 +21,13 @@ class AppRoutes {
   static const home     = '/';
   static const capture  = '/capture';
   static const memory   = '/memory/:id';
+  static const memoryDebug = 'debug';
   static const library  = '/library';
   static const account  = '/account';
   static const settings = '/account/settings';
 
   static String memoryPath(String id) => '/memory/$id';
+  static String memoryDebugPath(String id) => '/memory/$id/debug';
 }
 
 final appRouter = GoRouter(
@@ -85,6 +88,22 @@ final appRouter = GoRouter(
           ),
         );
       },
+      routes: [
+        GoRoute(
+          path: AppRoutes.memoryDebug,
+          name: 'memoryDebug',
+          pageBuilder: (context, state) {
+            final id = state.pathParameters['id']!;
+            return CustomTransitionPage(
+              child: MemoryDebugPage(memoryId: id),
+              transitionsBuilder: (ctx, anim, _, child) => FadeTransition(
+                opacity: anim,
+                child: child,
+              ),
+            );
+          },
+        ),
+      ],
     ),
   ],
 );

@@ -17,8 +17,10 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import 'package:go_router/go_router.dart';
 import '../../core/providers.dart';
 import '../theme.dart';
+import '../app_router.dart';
 import '../shared/frosted_glass.dart';
 
 class MemoryDetailPage extends ConsumerWidget {
@@ -68,6 +70,21 @@ class MemoryDetailPage extends ConsumerWidget {
                         color: Colors.white, size: 18),
                   ),
                 ),
+                actions: [
+                  Container(
+                    margin: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.5),
+                      shape: BoxShape.circle,
+                    ),
+                    child: IconButton(
+                      icon: const Icon(Icons.bug_report_rounded, color: Colors.white, size: 18),
+                      onPressed: () {
+                        context.push(AppRoutes.memoryDebugPath(memoryId));
+                      },
+                    ),
+                  ),
+                ],
                 flexibleSpace: FlexibleSpaceBar(
                   stretchModes: const [
                     StretchMode.zoomBackground,

@@ -23,8 +23,8 @@ import '../system_prompts.dart';
 class GeminiProvider extends AIProvider {
   final String apiKey;
 
-  // Flash is fast and cost-effective; switch to gemini-1.5-pro for richer output.
-  static const String _model = 'gemini-1.5-flash';
+  // Flash is fast and cost-effective.
+  static const String _model = 'gemini-2.0-flash';
 
   const GeminiProvider({required this.apiKey});
 
@@ -71,6 +71,26 @@ class GeminiProvider extends AIProvider {
     }
 
     if (response.statusCode != 200) {
+      if (response.statusCode == 404) {
+        try {
+          final listResponse = await http
+              .get(Uri.parse('https://generativelanguage.googleapis.com/v1beta/models?key=$apiKey'))
+              .timeout(const Duration(seconds: 10));
+          if (listResponse.statusCode == 200) {
+            final listData = jsonDecode(listResponse.body) as Map<String, dynamic>;
+            final models = (listData['models'] as List?)
+                ?.map((m) => m['name'])
+                .toList();
+            throw AIProviderException(
+              'Model $_model not found. Available models:\n${models?.join('\n')}\n\nOriginal error: ${response.body}',
+              providerName: 'Gemini',
+            );
+          }
+        } catch (_) {
+          // Ignore list fetching errors and fallback to original error
+        }
+      }
+
       throw AIProviderException(
         'API returned status ${response.statusCode}: ${response.body}',
         providerName: 'Gemini',

@@ -50,10 +50,7 @@ class MemoryRibbonItem extends StatelessWidget {
           // Memory card
           Flexible(
             flex: 5,
-            child: GestureDetector(
-              onTap: onTap,
-              child: _MemoryCard(memory: memory),
-            ),
+            child: _MemoryCard(memory: memory, onTap: onTap),
           ),
 
           if (isLeft) const Spacer(),
@@ -91,7 +88,8 @@ class _RibbonConnector extends StatelessWidget {
 
 class _MemoryCard extends StatefulWidget {
   final Memory memory;
-  const _MemoryCard({required this.memory});
+  final VoidCallback onTap;
+  const _MemoryCard({required this.memory, required this.onTap});
 
   @override
   State<_MemoryCard> createState() => _MemoryCardState();
@@ -113,6 +111,7 @@ class _MemoryCardState extends State<_MemoryCard> {
       onTapDown: (_) => setState(() => _pressed = true),
       onTapUp: (_) => setState(() => _pressed = false),
       onTapCancel: () => setState(() => _pressed = false),
+      onTap: widget.onTap,
       child: AnimatedScale(
         scale: _pressed ? 0.97 : 1.0,
         duration: const Duration(milliseconds: 120),
