@@ -17,14 +17,7 @@ dependencies:
   # ── Navigation ───────────────────────────────────────────────────────
   go_router: ^14.2.7
 
-  # ── Local Database (Drift ORM) ────────────────────────────────────────
-  # drift uses sqlite3_flutter_libs for the native SQLite binary.
-  # sqlcipher_flutter_libs replaces sqlite3_flutter_libs to add encryption.
-  drift: ^2.18.0
-  sqlcipher_flutter_libs: ^0.5.4
-  sqlite3: ^2.4.3
-
-  # ── Secure Storage ───────────────────────────────────────────────────
+  # ── Secure Storage (still used to cache backend URL and provider prefs) ──
   flutter_secure_storage: ^9.0.0
 
   # ── Animations ───────────────────────────────────────────────────────
@@ -36,6 +29,7 @@ dependencies:
   path: ^1.9.0
 
   # ── Networking / HTTP ─────────────────────────────────────────────────
+  # Used by HttpMemoryRepository to communicate with the Python backend.
   http: ^1.2.1
 
   # ── JSON / Models ─────────────────────────────────────────────────────
@@ -56,9 +50,8 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^4.0.0
 
-  # ── Code Generation ───────────────────────────────────────────────────
+  # ── Code Generation (still needed for Freezed models) ─────────────────
   build_runner: ^2.4.11
-  drift_dev: ^2.18.0
   freezed: ^2.5.7
   json_serializable: ^6.8.0
   riverpod_generator: ^2.4.3

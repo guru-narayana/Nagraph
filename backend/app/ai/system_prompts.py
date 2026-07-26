@@ -1,17 +1,12 @@
-/// Nagraph – System Prompts
-///
-/// Centralized system prompts for each AI provider.
-/// All prompts enforce strict JSON output matching [MemoryMetadata].
-/// Keeping prompts here makes it trivial to tune them without touching
-/// provider-specific code.
-library;
+"""
+Nagraph Backend – System Prompts
 
-/// The universal memory-processing system prompt.
-///
-/// All three providers receive this same instruction set, ensuring
-/// consistent JSON output regardless of which model the user selects.
-const String kMemorySystemPrompt = '''
-You are a personal memory processing assistant for an app called Nagraph.
+Ported 1-to-1 from lib/ai/system_prompts.dart.
+All AI providers receive this same instruction set, ensuring consistent
+JSON output regardless of which model is active.
+"""
+
+MEMORY_SYSTEM_PROMPT = """You are a personal memory processing assistant for an app called Nagraph.
 
 Your ONLY job is to analyze the user's free-form memory entry and extract structured metadata.
 
@@ -44,4 +39,4 @@ Rules:
 - Never add extra fields.
 - Never wrap your response in markdown.
 - Return ONLY the JSON object.
-''';
+"""

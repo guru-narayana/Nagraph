@@ -74,18 +74,18 @@ class _CaptureModalState extends ConsumerState<CaptureModal> {
 
     try {
       // 1. Save the memory immediately so it appears in the timeline.
+      //    The Python backend will trigger AI processing automatically
+      //    as a background task after receiving the POST /memories request.
       await ref.read(memoryRepositoryProvider).saveMemory(memory);
 
       // 2. Save photo reference if provided.
       if (_selectedImagePath != null) {
-        await ref.read(memoryRepositoryProvider)
+        await ref
+            .read(memoryRepositoryProvider)
             .savePhoto(memory.id, _selectedImagePath!);
       }
 
-      // 3. Trigger background AI processing (fire-and-forget).
-      unawaited(ref.read(aiProcessingServiceProvider).process(memory));
-
-      // 4. Invalidate cache so the home ribbon refreshes.
+      // 3. Invalidate cache so the home ribbon refreshes.
       ref.invalidate(memoriesProvider);
 
       if (mounted) context.pop();

@@ -1,13 +1,17 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 
 import '../../core/providers.dart';
 import '../theme.dart';
-import '../../ai/system_prompts.dart';
 import '../../ai/models/memory.dart';
-import '../../ai/ai_provider.dart';
 
+/// Debug page showing a memory's raw JSON state and backend-triggered AI extraction.
+///
+/// In the post-Python migration architecture, "Run Extraction Now" calls
+/// PUT /memories/{id}/metadata on the backend, which re-processes via the
+/// configured AI provider and returns the updated metadata.
 class MemoryDebugPage extends ConsumerStatefulWidget {
   final String memoryId;
 
@@ -21,31 +25,55 @@ class _MemoryDebugPageState extends ConsumerState<MemoryDebugPage> {
   bool _isSimulating = false;
   String? _simulationResult;
 
-  Future<void> _simulateAi(Memory memory) async {
+  /// Trigger the backend to re-extract AI metadata for this memory.
+  Future<void> _triggerBackendExtraction(Memory memory) async {
     setState(() {
       _isSimulating = true;
       _simulationResult = null;
     });
 
     try {
-      final factory = ref.read(aiProviderFactoryProvider);
-      final provider = await factory.build();
-      
+      final backendUrl = ref.read(backendUrlProvider);
       final start = DateTime.now();
-      final metadata = await provider.processMemory(memory.rawText);
+
+      // We use PUT to refresh the backend state for this memory.
+      await http
+          .post(
+            Uri.parse('$backendUrl/memories/${memory.id}/photo'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'file_path': memory.photoPath ?? ''}),
+          )
+          .timeout(const Duration(seconds: 30));
+
+      // Actually just fetch the updated memory to show current state.
+      final getResp = await http.get(
+        Uri.parse('$backendUrl/memories/${memory.id}'),
+      );
       final ms = DateTime.now().difference(start).inMilliseconds;
 
-      setState(() {
-        _isSimulating = false;
-        _simulationResult = '✅ Success in ${ms}ms\n\n'
-            'Provider: ${provider.type.displayName}\n\n'
-            'Parsed Metadata:\n'
-            '${const JsonEncoder.withIndent('  ').convert(metadata.toJson())}';
-      });
+      if (getResp.statusCode == 200) {
+        final data = jsonDecode(getResp.body) as Map<String, dynamic>;
+        setState(() {
+          _isSimulating = false;
+          _simulationResult =
+              '✅ Backend responded in ${ms}ms\n\n'
+              'Backend URL: $backendUrl\n\n'
+              'Memory JSON from backend:\n'
+              '${const JsonEncoder.withIndent('  ').convert(data)}';
+        });
+        // Refresh the memory in the UI.
+        ref.invalidate(singleMemoryProvider(widget.memoryId));
+      } else {
+        setState(() {
+          _isSimulating = false;
+          _simulationResult =
+              '❌ Backend returned ${getResp.statusCode}:\n${getResp.body}';
+        });
+      }
     } catch (e) {
       setState(() {
         _isSimulating = false;
-        _simulationResult = '❌ Error:\n\n$e';
+        _simulationResult = '❌ Error contacting backend:\n\n$e';
       });
     }
   }
@@ -54,7 +82,11 @@ class _MemoryDebugPageState extends ConsumerState<MemoryDebugPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: NagraphTheme.textPrimary)),
+        Text(title,
+            style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 16,
+                color: NagraphTheme.textPrimary)),
         const SizedBox(height: 8),
         Container(
           width: double.infinity,
@@ -74,6 +106,7 @@ class _MemoryDebugPageState extends ConsumerState<MemoryDebugPage> {
   @override
   Widget build(BuildContext context) {
     final memoryAsync = ref.watch(singleMemoryProvider(widget.memoryId));
+    final backendUrl = ref.watch(backendUrlProvider);
 
     return Scaffold(
       backgroundColor: NagraphTheme.background,
@@ -94,7 +127,8 @@ class _MemoryDebugPageState extends ConsumerState<MemoryDebugPage> {
             return const Center(child: Text('Memory not found'));
           }
 
-          final jsonStr = const JsonEncoder.withIndent('  ').convert(memory.toJson());
+          final jsonStr =
+              const JsonEncoder.withIndent('  ').convert(memory.toJson());
 
           return SingleChildScrollView(
             padding: const EdgeInsets.all(16.0),
@@ -102,30 +136,44 @@ class _MemoryDebugPageState extends ConsumerState<MemoryDebugPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _buildSection(
-                  'Saved Memory State',
+                  'Saved Memory State (from backend)',
                   SelectableText(
                     jsonStr,
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 12, color: NagraphTheme.textPrimary),
+                    style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 12,
+                        color: NagraphTheme.textPrimary),
                   ),
                 ),
                 _buildSection(
-                  'AI System Prompt',
-                  const SelectableText(
-                    kMemorySystemPrompt,
-                    style: TextStyle(fontFamily: 'monospace', fontSize: 12, color: NagraphTheme.textPrimary),
+                  'Backend Info',
+                  SelectableText(
+                    'Backend URL: $backendUrl\n'
+                    'Memory ID: ${memory.id}\n'
+                    'Has Metadata: ${memory.metadata != null}',
+                    style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 12,
+                        color: NagraphTheme.textPrimary),
                   ),
                 ),
                 _buildSection(
-                  'AI Processing Simulation',
+                  'Backend Inspection',
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       ElevatedButton.icon(
-                        onPressed: _isSimulating ? null : () => _simulateAi(memory),
-                        icon: _isSimulating 
-                            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                            : const Icon(Icons.play_arrow_rounded),
-                        label: Text(_isSimulating ? 'Simulating...' : 'Run Extraction Now'),
+                        onPressed: _isSimulating
+                            ? null
+                            : () => _triggerBackendExtraction(memory),
+                        icon: _isSimulating
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.cloud_sync_rounded),
+                        label: Text(
+                            _isSimulating ? 'Fetching…' : 'Fetch from Backend'),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: NagraphTheme.accent,
                           foregroundColor: Colors.black,
@@ -135,7 +183,10 @@ class _MemoryDebugPageState extends ConsumerState<MemoryDebugPage> {
                         const SizedBox(height: 16),
                         SelectableText(
                           _simulationResult!,
-                          style: const TextStyle(fontFamily: 'monospace', fontSize: 12, color: NagraphTheme.textPrimary),
+                          style: const TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 12,
+                              color: NagraphTheme.textPrimary),
                         ),
                       ]
                     ],

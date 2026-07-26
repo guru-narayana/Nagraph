@@ -87,7 +87,7 @@ class AccountScreen extends ConsumerWidget {
 
                 const SizedBox(height: 8),
 
-                _SettingsItem(
+                const _SettingsItem(
                   icon: Icons.backup_outlined,
                   title: 'Backup & Export',
                   subtitle: 'Coming soon',

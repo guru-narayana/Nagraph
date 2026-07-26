@@ -1,0 +1,28 @@
+# ── Web Framework ─────────────────────────────────────────────────────────────
+fastapi>=0.111.0
+uvicorn[standard]>=0.30.0
+
+# ── Data Validation ───────────────────────────────────────────────────────────
+pydantic>=2.7.0
+pydantic-settings>=2.3.0
+
+# ── Database ──────────────────────────────────────────────────────────────────
+# pysqlcipher3 provides SQLCipher (AES-256 encrypted SQLite).
+# If SQLCipher native libs are not available, falls back to standard sqlite3.
+pysqlcipher3>=1.2.0
+
+# ── AI Provider SDKs ──────────────────────────────────────────────────────────
+google-genai>=1.0.0
+openai>=1.30.0
+
+# ── HTTP Client (for provider fallback/testing) ───────────────────────────────
+httpx>=0.27.0
+
+# ── Utilities ─────────────────────────────────────────────────────────────────
+python-dotenv>=1.0.0
+python-multipart>=0.0.9
+
+# ── Testing ───────────────────────────────────────────────────────────────────
+pytest>=8.2.0
+pytest-asyncio>=0.23.0
+httpx>=0.27.0

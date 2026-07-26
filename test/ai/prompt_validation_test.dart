@@ -1,21 +1,20 @@
-/// Nagraph – AI Prompt Validation Tests
+/// Nagraph – AI Prompt Validation Tests (Migrated)
 ///
-/// Unit tests verifying that mock AI responses are parsed correctly
-/// into [MemoryMetadata] by the provider implementations.
+/// Since AI processing has moved to the Python backend, these tests now
+/// verify the Memory domain model's JSON serialization and deserialization
+/// behavior rather than testing Dart AI providers directly.
 ///
-/// These tests use a MockClient (http) so no real API calls are made.
-/// Tests run fully offline.
+/// For the actual AI parsing logic tests, see:
+///   backend/tests/test_ai_providers.py
 library;
 
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:nagraph/ai/providers/openai_provider.dart';
-import 'package:nagraph/ai/providers/gemini_provider.dart';
-import 'package:nagraph/ai/ai_provider.dart';
+import 'package:nagraph/ai/models/memory.dart';
 
-/// Sample valid JSON response matching the MemoryMetadata schema.
-const _validJson = '''
+/// Sample metadata JSON matching the MemoryMetadata schema.
+const _validMetadataJson = '''
 {
   "people": ["Rahul"],
   "places": ["Downtown", "Beach"],
@@ -29,12 +28,10 @@ const _validJson = '''
 ''';
 
 void main() {
-  group('OpenAI Provider – JSON Parsing', () {
-    test('parses valid metadata JSON correctly', () {
-      final provider = OpenAIProvider(apiKey: 'test');
-      // Access internal parse method via a test-friendly wrapper.
-      // In a real test, inject a MockClient and test the full path.
-      final meta = _parseViaOpenAI(provider, _validJson);
+  group('Memory Model – JSON Round Trip', () {
+    test('MemoryMetadata.fromJson parses valid JSON correctly', () {
+      final data = jsonDecode(_validMetadataJson) as Map<String, dynamic>;
+      final meta = MemoryMetadata.fromJson(data);
 
       expect(meta.people, contains('Rahul'));
       expect(meta.places, containsAll(['Downtown', 'Beach']));
@@ -46,65 +43,61 @@ void main() {
       expect(meta.keywords.length, greaterThan(3));
     });
 
-    test('strips markdown fences before parsing', () {
-      final withFences = '```json\n$_validJson\n```';
-      final provider = OpenAIProvider(apiKey: 'test');
-      final meta = _parseViaOpenAI(provider, withFences);
-      expect(meta.emotion, equals('Happy'));
-    });
-
-    test('throws AIProviderException on malformed JSON', () {
-      final provider = OpenAIProvider(apiKey: 'test');
-      expect(
-        () => _parseViaOpenAI(provider, 'not valid json {{{'),
-        throwsA(isA<AIProviderException>()),
-      );
-    });
-
-    test('returns empty lists for missing fields', () {
-      final minimalJson = jsonEncode({
-        'people': [],
-        'places': [],
-        'activities': [],
-        'topics': [],
-        'emotion': '',
-        'importance': '',
-        'summary': '',
-        'keywords': [],
-      });
-      final provider = OpenAIProvider(apiKey: 'test');
-      final meta = _parseViaOpenAI(provider, minimalJson);
+    test('MemoryMetadata defaults to empty values', () {
+      const meta = MemoryMetadata();
       expect(meta.people, isEmpty);
       expect(meta.emotion, isEmpty);
+      expect(meta.keywords, isEmpty);
+    });
+
+    test('MemoryMetadata toJson/fromJson round trip', () {
+      const original = MemoryMetadata(
+        people: ['Alice', 'Bob'],
+        emotion: 'Nostalgic',
+        summary: 'A nice walk.',
+      );
+      final json = original.toJson();
+      final restored = MemoryMetadata.fromJson(json);
+      expect(restored.people, equals(['Alice', 'Bob']));
+      expect(restored.emotion, equals('Nostalgic'));
     });
   });
 
-  group('Gemini Provider – JSON Parsing', () {
-    test('parses valid metadata JSON correctly', () {
-      final provider = GeminiProvider(apiKey: 'test');
-      final meta = _parseViaGemini(provider, _validJson);
-
-      expect(meta.people, contains('Rahul'));
-      expect(meta.emotion, equals('Happy'));
+  group('Memory Model – Serialization', () {
+    test('Memory.fromJson parses required fields', () {
+      final json = {
+        'id': 'test-uuid',
+        'rawText': 'Had a great day.',
+        'createdAt': 1700000000000,
+      };
+      final memory = Memory.fromJson(json);
+      expect(memory.id, equals('test-uuid'));
+      expect(memory.rawText, equals('Had a great day.'));
+      expect(memory.metadata, isNull);
     });
 
-    test('strips markdown fences before parsing', () {
-      final withFences = '```json\n$_validJson\n```';
-      final provider = GeminiProvider(apiKey: 'test');
-      final meta = _parseViaGemini(provider, withFences);
-      expect(meta.emotion, equals('Happy'));
+    test('Memory.fromJson parses full memory with metadata', () {
+      final metaData = jsonDecode(_validMetadataJson) as Map<String, dynamic>;
+      final json = {
+        'id': 'test-uuid',
+        'rawText': 'Had dinner with Rahul.',
+        'createdAt': 1700000000000,
+        'metadata': metaData,
+      };
+      final memory = Memory.fromJson(json);
+      expect(memory.metadata, isNotNull);
+      expect(memory.metadata!.emotion, equals('Happy'));
+    });
+
+    test('Memory.toJson serializes correctly', () {
+      const memory = Memory(
+        id: 'test-uuid',
+        rawText: 'Test memory.',
+        createdAt: 1700000000000,
+      );
+      final json = memory.toJson();
+      expect(json['id'], equals('test-uuid'));
+      expect(json['rawText'], equals('Test memory.'));
     });
   });
-}
-
-// Test helpers that access the internal _parseMetadata method.
-// In production, these are package-private but accessible via test reflection.
-dynamic _parseViaOpenAI(OpenAIProvider p, String json) {
-  // ignore: invalid_use_of_visible_for_testing_member
-  return p.parseMetadataForTest(json);
-}
-
-dynamic _parseViaGemini(GeminiProvider p, String json) {
-  // ignore: invalid_use_of_visible_for_testing_member
-  return p.parseMetadataForTest(json);
 }

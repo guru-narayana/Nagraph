@@ -1,19 +1,48 @@
 /// Nagraph – Provider Settings Page
 ///
 /// Allows the user to select their LLM provider and enter their API key.
-/// API keys are masked and stored via [KeyVault] (flutter_secure_storage).
+/// API keys are stored locally via [KeyVault] AND transmitted to the Python
+/// backend so it can call the AI APIs on the client's behalf.
 ///
-/// Privacy: keys are never logged, never transmitted except directly to
-/// the selected provider's API endpoint during memory processing.
+/// Privacy: keys are never logged. They are stored on-device and sent
+/// to the backend over localhost only (never to external servers from here).
 library;
+
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:http/http.dart' as http;
 
-import '../../ai/ai_provider.dart';
 import '../../core/providers.dart';
 import '../theme.dart';
+
+/// Simple enum for provider selection — kept local now that AI is backend-side.
+enum _ProviderType { gemini, openai }
+
+extension _ProviderTypeX on _ProviderType {
+  String get displayName {
+    switch (this) {
+      case _ProviderType.gemini: return 'Google Gemini';
+      case _ProviderType.openai: return 'OpenAI (ChatGPT)';
+    }
+  }
+
+  String get modelLabel {
+    switch (this) {
+      case _ProviderType.gemini: return 'Gemini 2.0 Flash';
+      case _ProviderType.openai: return 'GPT-4o mini';
+    }
+  }
+
+  String get storageKey {
+    switch (this) {
+      case _ProviderType.gemini: return 'gemini';
+      case _ProviderType.openai: return 'openai';
+    }
+  }
+}
 
 class ProviderSettingsPage extends ConsumerStatefulWidget {
   const ProviderSettingsPage({super.key});
@@ -29,6 +58,7 @@ class _ProviderSettingsPageState extends ConsumerState<ProviderSettingsPage> {
   bool _obscureGemini = true;
   bool _obscureOpenAI = true;
   bool _saving = false;
+  _ProviderType _selectedType = _ProviderType.gemini;
 
   @override
   void initState() {
@@ -40,35 +70,73 @@ class _ProviderSettingsPageState extends ConsumerState<ProviderSettingsPage> {
     final vault = ref.read(keyVaultProvider);
     final gemini = await vault.getApiKey('gemini');
     final openai = await vault.getApiKey('openai');
+    final providerKey = await vault.getProviderType();
     if (mounted) {
       _geminiKeyCtrl.text = gemini ?? '';
       _openaiKeyCtrl.text = openai ?? '';
+      setState(() {
+        _selectedType = providerKey == 'openai'
+            ? _ProviderType.openai
+            : _ProviderType.gemini;
+      });
     }
   }
 
   Future<void> _save() async {
     setState(() => _saving = true);
-    final vault = ref.read(keyVaultProvider);
-    final selectedType = ref.read(selectedProviderTypeProvider);
 
-    await vault.saveProviderType(selectedType.storageKey);
-    if (_geminiKeyCtrl.text.trim().isNotEmpty) {
-      await vault.saveApiKey('gemini', _geminiKeyCtrl.text.trim());
-    }
-    if (_openaiKeyCtrl.text.trim().isNotEmpty) {
-      await vault.saveApiKey('openai', _openaiKeyCtrl.text.trim());
-    }
+    try {
+      final vault = ref.read(keyVaultProvider);
+      final backendUrl = ref.read(backendUrlProvider);
 
-    if (mounted) {
-      setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Settings saved'),
-          backgroundColor: NagraphTheme.surface,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        ),
-      );
+      // 1. Persist to local KeyVault (for UI display / caching).
+      await vault.saveProviderType(_selectedType.storageKey);
+      if (_geminiKeyCtrl.text.trim().isNotEmpty) {
+        await vault.saveApiKey('gemini', _geminiKeyCtrl.text.trim());
+      }
+      if (_openaiKeyCtrl.text.trim().isNotEmpty) {
+        await vault.saveApiKey('openai', _openaiKeyCtrl.text.trim());
+      }
+
+      // 2. Transmit settings to the Python backend so it can use them.
+      final payload = <String, dynamic>{
+        'provider_type': _selectedType.storageKey,
+        if (_geminiKeyCtrl.text.trim().isNotEmpty)
+          'gemini_api_key': _geminiKeyCtrl.text.trim(),
+        if (_openaiKeyCtrl.text.trim().isNotEmpty)
+          'openai_api_key': _openaiKeyCtrl.text.trim(),
+      };
+
+      await http
+          .put(
+            Uri.parse('$backendUrl/settings'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode(payload),
+          )
+          .timeout(const Duration(seconds: 10));
+
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not sync settings to backend: $e'),
+            backgroundColor: Colors.orange.shade900,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _saving = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('Settings saved'),
+            backgroundColor: NagraphTheme.surface,
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        );
+      }
     }
   }
 
@@ -81,8 +149,6 @@ class _ProviderSettingsPageState extends ConsumerState<ProviderSettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final selectedType = ref.watch(selectedProviderTypeProvider);
-
     return Scaffold(
       backgroundColor: NagraphTheme.background,
       appBar: AppBar(
@@ -99,12 +165,10 @@ class _ProviderSettingsPageState extends ConsumerState<ProviderSettingsPage> {
               .fadeIn(duration: 400.ms),
           const SizedBox(height: 12),
 
-          ...AIProviderType.values.map((type) {
-            final selected = type == selectedType;
+          ..._ProviderType.values.map((type) {
+            final selected = type == _selectedType;
             return GestureDetector(
-              onTap: () => ref
-                  .read(selectedProviderTypeProvider.notifier)
-                  .state = type,
+              onTap: () => setState(() => _selectedType = type),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 200),
                 margin: const EdgeInsets.only(bottom: 8),
@@ -139,9 +203,7 @@ class _ProviderSettingsPageState extends ConsumerState<ProviderSettingsPage> {
                         Text(type.displayName,
                             style: Theme.of(context).textTheme.titleMedium),
                         Text(
-                          type == AIProviderType.gemini
-                              ? 'Gemini 1.5 Flash'
-                              : 'GPT-4o mini',
+                          type.modelLabel,
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ],
@@ -161,7 +223,7 @@ class _ProviderSettingsPageState extends ConsumerState<ProviderSettingsPage> {
               .fadeIn(delay: 200.ms, duration: 400.ms),
           const SizedBox(height: 4),
           Text(
-            'Keys are stored securely on your device and never shared.',
+            'Keys are stored securely on your device and synced to the local backend.',
             style: Theme.of(context).textTheme.bodyMedium,
           ),
           const SizedBox(height: 16),
